@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Client {
+  id        String    @id @default(cuid())
+  name      String
+  website   String    @default("")
+  notes     String    @default("")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  contacts  Contact[]
+  projects  Project[]
+}
+
+model Contact {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name      String
+  email     String   @default("")
+  phone     String   @default("")
+  role      String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+}
+
+model Project {
+  id          String       @id @default(cuid())
+  clientId    String?
+  client      Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  name        String
+  description String       @default("")
+  status      String       @default("Active")
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  sows        Sow[]
+  tags        ProjectTag[]
+
+  @@index([clientId])
+}
+
+model Sow {
+  id           String           @id @default(cuid())
+  projectId    String
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name         String
+  description  String           @default("")
+  status       String           @default("Draft")
+  version      String           @default("1.0")
+  value        String           @default("")
+  currency     String           @default("USD")
+  startDate    String           @default("")
+  endDate      String           @default("")
+  notes        String           @default("")
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  documents    SowDocument[]
+  fields       SowCustomField[]
+  milestones   Milestone[]
+  deliverables Deliverable[]
+  tags         SowTag[]
+
+  @@index([projectId])
+}
+
+model SowDocument {
+  id        String   @id @default(cuid())
+  sowId     String
+  sow       Sow      @relation(fields: [sowId], references: [id], onDelete: Cascade)
+  fileName  String
+  filePath  String
+  mimeType  String   @default("application/octet-stream")
+  sizeBytes Int      @default(0)
+  label     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sowId])
+}
+
+model SowCustomField {
+  id        String   @id @default(cuid())
+  sowId     String
+  sow       Sow      @relation(fields: [sowId], references: [id], onDelete: Cascade)
+  label     String
+  value     String   @default("")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sowId])
+}
+
+model Milestone {
+  id        String   @id @default(cuid())
+  sowId     String
+  sow       Sow      @relation(fields: [sowId], references: [id], onDelete: Cascade)
+  title     String
+  dueDate   String   @default("")
+  status    String   @default("Pending")
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sowId])
+}
+
+model Deliverable {
+  id          String   @id @default(cuid())
+  sowId       String
+  sow         Sow      @relation(fields: [sowId], references: [id], onDelete: Cascade)
+  title       String
+  description String   @default("")
+  status      String   @default("Pending")
+  dueDate     String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([sowId])
+}
+
+model Tag {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  createdAt DateTime     @default(now())
+  projects  ProjectTag[]
+  sows      SowTag[]
+}
+
+model ProjectTag {
+  projectId String
+  tagId     String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tag       Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([projectId, tagId])
+}
+
+model SowTag {
+  sowId     String
+  tagId     String
+  sow       Sow      @relation(fields: [sowId], references: [id], onDelete: Cascade)
+  tag       Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([sowId, tagId])
+}
+
+model ActivityEvent {
+  id         String   @id @default(cuid())
+  entityType String
+  entityId   String
+  action     String
+  detail     String   @default("{}")
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
