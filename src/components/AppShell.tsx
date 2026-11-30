@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { BrandMark } from "@/components/BrandMark";
 
 export function AppShell({
   children,
@@ -24,22 +25,17 @@ export function AppShell({
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-line/80 bg-paper-raised/80 backdrop-blur-md sticky top-0 z-20">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
-            <Link href="/" className="group flex items-baseline gap-2 min-w-0">
-              <span className="font-display text-xl text-ink tracking-tight group-hover:text-accent transition-colors">
-                SOW Central
-              </span>
-              <span className="hidden sm:inline text-xs uppercase tracking-[0.18em] text-muted">
-                Documents
-              </span>
+      <header className="sticky top-0 z-20 px-3 sm:px-4 pt-3">
+        <div className="mx-auto max-w-6xl flex items-center justify-between gap-4 rounded-full border border-line bg-paper-raised/90 backdrop-blur-md px-4 sm:px-5 py-2.5 shadow-[var(--shadow-pill)]">
+          <div className="flex items-center gap-5 min-w-0">
+            <Link href="/" className="shrink-0">
+              <BrandMark size="sm" />
             </Link>
-            <nav className="hidden sm:flex items-center gap-3 text-sm">
-              <Link href="/" className="text-muted hover:text-accent transition-colors">
+            <nav className="hidden sm:flex items-center gap-4 text-sm">
+              <Link href="/" className="text-ink-soft hover:text-crimson transition-colors">
                 Projects
               </Link>
-              <Link href="/clients" className="text-muted hover:text-accent transition-colors">
+              <Link href="/clients" className="text-ink-soft hover:text-crimson transition-colors">
                 Clients
               </Link>
             </nav>
@@ -60,7 +56,7 @@ export function AppShell({
                 </h1>
               )}
               {subtitle && (
-                <p className="mt-2 text-muted max-w-2xl text-[0.95rem] leading-relaxed">
+                <p className="mt-2 text-ink-soft max-w-2xl text-[0.95rem] leading-relaxed">
                   {subtitle}
                 </p>
               )}

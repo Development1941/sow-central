@@ -150,7 +150,7 @@ export function ProjectDashboard({ projects: initial }: { projects: ProjectSumma
             >
               <Link
                 href={`/projects/${project.id}`}
-                className="group block h-full rounded-xl border border-line bg-paper-raised p-5 transition hover:border-accent/40 hover:shadow-md hover:shadow-ink/5"
+                className="group block h-full rounded-[20px] border border-line bg-paper-raised p-5 transition hover:border-crimson/30 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">

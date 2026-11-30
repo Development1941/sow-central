@@ -1,21 +1,22 @@
 import type { Metadata } from "next";
-import { Fraunces, Source_Sans_3 } from "next/font/google";
+import { Outfit, Noto_Sans } from "next/font/google";
 import "./globals.css";
 
-const display = Fraunces({
+const display = Outfit({
   variable: "--font-display",
   subsets: ["latin"],
-  axes: ["SOFT", "WONK", "opsz"],
+  weight: ["400", "500", "600", "700"],
 });
 
-const body = Source_Sans_3({
+const body = Noto_Sans({
   variable: "--font-body",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
   title: "SOW Central",
-  description: "Password-protected dashboard for project SOW documents",
+  description: "Statements of work — organized, secured, and ready for every project.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
