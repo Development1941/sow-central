@@ -27,7 +27,13 @@ export type ProjectSummary = {
 
 type ClientOption = { id: string; name: string };
 
-export function ProjectDashboard({ projects: initial }: { projects: ProjectSummary[] }) {
+export function ProjectDashboard({
+  projects: initial,
+  dbError,
+}: {
+  projects: ProjectSummary[];
+  dbError?: string | null;
+}) {
   const router = useRouter();
   const [projects] = useState(initial);
   const [clients, setClients] = useState<ClientOption[]>([]);
@@ -103,6 +109,15 @@ export function ProjectDashboard({ projects: initial }: { projects: ProjectSumma
         </button>
       }
     >
+      {dbError ? (
+        <div
+          role="alert"
+          className="mb-6 rounded-xl border border-crimson/30 bg-crimson-soft px-4 py-3 text-sm text-ink leading-relaxed animate-fade-up"
+        >
+          <p className="font-ui font-semibold text-crimson">Could not load projects</p>
+          <p className="mt-1.5 text-ink-soft">{dbError}</p>
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-8 animate-fade-up stagger-1">
         <div className="rounded-xl border border-line bg-paper-raised px-4 py-3">
           <p className="font-ui text-xs uppercase tracking-wider text-muted inline-flex items-center gap-1.5">
