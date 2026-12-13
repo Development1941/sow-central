@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { ProjectDetail } from "@/components/ProjectDetail";
+import { ensureFixedClients } from "@/lib/clients";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function ProjectPage({ params }: Props) {
         _count: { select: { sows: true } },
       },
     }),
-    prisma.client.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    ensureFixedClients(),
   ]);
 
   if (!project) notFound();

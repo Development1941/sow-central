@@ -14,7 +14,7 @@ export function BrandMark({
       <span className={`brand-name ${nameSize}`}>
         <span className="accent">SOW</span> Central
       </span>
-      <span className="brand-rule animate-rule-grow" />
+      <span className="brand-rule" />
       <span className={`brand-tag ${tagSize}`}>Document Hub</span>
     </span>
   );

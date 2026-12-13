@@ -14,23 +14,28 @@ export async function GET(request: NextRequest, { params }: Params) {
 
   try {
     const url = await getUploadSignedUrl(doc.filePath, 60 * 60);
-    const wantsDownload = request.nextUrl.searchParams.get("download") === "1";
+    const remote = await fetch(url);
 
-    if (wantsDownload) {
-      const remote = await fetch(url);
-      if (!remote.ok) {
-        return NextResponse.json({ error: "File not found in storage" }, { status: 404 });
-      }
-      const buffer = Buffer.from(await remote.arrayBuffer());
-      return new NextResponse(buffer, {
-        headers: {
-          "Content-Type": remote.headers.get("content-type") || doc.mimeType,
-          "Content-Disposition": `attachment; filename="${doc.fileName.replace(/"/g, "")}"`,
-        },
-      });
+    if (!remote.ok) {
+      return NextResponse.json({ error: "File not found in storage" }, { status: 404 });
     }
 
-    return NextResponse.redirect(url);
+    const buffer = Buffer.from(await remote.arrayBuffer());
+    const wantsDownload = request.nextUrl.searchParams.get("download") === "1";
+    const contentType =
+      remote.headers.get("content-type") || doc.mimeType || "application/octet-stream";
+    const safeName = doc.fileName.replace(/"/g, "");
+
+    return new NextResponse(buffer, {
+      headers: {
+        "Content-Type": contentType,
+        "Content-Length": String(buffer.length),
+        "Content-Disposition": wantsDownload
+          ? `attachment; filename="${safeName}"`
+          : `inline; filename="${safeName}"`,
+        "Cache-Control": "private, max-age=60",
+      },
+    });
   } catch {
     return NextResponse.json({ error: "File not found in storage" }, { status: 404 });
   }

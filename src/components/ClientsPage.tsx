@@ -3,8 +3,10 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { IconPlus, IconTrash, IconUsers } from "@/components/Icons";
 import { Modal } from "@/components/Modal";
 import { formatDate } from "@/lib/dates";
+import { notify } from "@/lib/toast";
 
 type ContactSummary = {
   id: string;
@@ -37,12 +39,10 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [contactRole, setContactRole] = useState("");
-  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function createClient(e: FormEvent) {
     e.preventDefault();
-    setError("");
     setSaving(true);
     try {
       const res = await fetch("/api/clients", {
@@ -52,7 +52,7 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not create client");
+        notify.error(data.error || "Could not create client");
         return;
       }
       setClients((list) => [
@@ -69,9 +69,10 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
       setName("");
       setWebsite("");
       setNotes("");
+      notify.success("Client created");
       router.refresh();
     } catch {
-      setError("Unable to create client");
+      notify.error("Unable to create client");
     } finally {
       setSaving(false);
     }
@@ -80,7 +81,6 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
   async function createContact(e: FormEvent) {
     e.preventDefault();
     if (!contactOpen) return;
-    setError("");
     setSaving(true);
     try {
       const res = await fetch(`/api/clients/${contactOpen}/contacts`, {
@@ -95,7 +95,7 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not create contact");
+        notify.error(data.error || "Could not create contact");
         return;
       }
       setClients((list) =>
@@ -114,9 +114,10 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
       setContactEmail("");
       setContactPhone("");
       setContactRole("");
+      notify.success("Contact added");
       router.refresh();
     } catch {
-      setError("Unable to create contact");
+      notify.error("Unable to create contact");
     } finally {
       setSaving(false);
     }
@@ -127,7 +128,10 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
     const res = await fetch(`/api/clients/${id}`, { method: "DELETE" });
     if (res.ok) {
       setClients((list) => list.filter((c) => c.id !== id));
+      notify.success("Client deleted");
       router.refresh();
+    } else {
+      notify.error("Could not delete client");
     }
   }
 
@@ -137,7 +141,8 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
       subtitle="Companies linked to projects. Add contacts for each client."
       actions={
         <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
-          + New client
+          <IconPlus className="h-4 w-4" />
+          New client
         </button>
       }
     >
@@ -184,13 +189,15 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
                     className="btn btn-secondary"
                     onClick={() => setContactOpen(client.id)}
                   >
-                    + Contact
+                    <IconUsers className="h-4 w-4" />
+                    Contact
                   </button>
                   <button
                     type="button"
                     className="btn btn-ghost text-danger"
                     onClick={() => deleteClient(client.id, client.name)}
                   >
+                    <IconTrash className="h-4 w-4" />
                     Delete
                   </button>
                 </div>
@@ -241,7 +248,6 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
               onChange={(e) => setNotes(e.target.value)}
             />
           </label>
-          {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>
               Cancel
@@ -258,7 +264,6 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
         title="Add contact"
         onClose={() => {
           setContactOpen(null);
-          setError("");
         }}
       >
         <form onSubmit={createContact} className="space-y-4">
@@ -297,7 +302,6 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
               onChange={(e) => setContactPhone(e.target.value)}
             />
           </label>
-          {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex justify-end gap-2">
             <button
               type="button"

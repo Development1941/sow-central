@@ -4,8 +4,16 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import {
+  IconArrowLeft,
+  IconChevronRight,
+  IconPencil,
+  IconPlus,
+  IconTrash,
+} from "@/components/Icons";
 import { Modal } from "@/components/Modal";
 import { StatusBadge } from "@/components/StatusBadge";
+import { notify } from "@/lib/toast";
 import { PROJECT_STATUSES } from "@/lib/types";
 
 type SowListItem = {
@@ -48,12 +56,10 @@ export function ProjectDetail({
   const [clientId, setClientId] = useState(initial.clientId || "");
   const [tagInput, setTagInput] = useState(initial.tags.join(", "));
   const [sowName, setSowName] = useState("");
-  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function saveProject(e: FormEvent) {
     e.preventDefault();
-    setError("");
     setSaving(true);
     try {
       const tags = tagInput
@@ -73,7 +79,7 @@ export function ProjectDetail({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not update project");
+        notify.error(data.error || "Could not update project");
         return;
       }
       setProject((p) => ({
@@ -86,9 +92,10 @@ export function ProjectDetail({
         tags: (data.tags || []).map((t: { name: string }) => t.name),
       }));
       setRenameOpen(false);
+      notify.success("Project updated");
       router.refresh();
     } catch {
-      setError("Unable to update project");
+      notify.error("Unable to update project");
     } finally {
       setSaving(false);
     }
@@ -96,7 +103,6 @@ export function ProjectDetail({
 
   async function createSow(e: FormEvent) {
     e.preventDefault();
-    setError("");
     setSaving(true);
     try {
       const res = await fetch(`/api/projects/${project.id}/sows`, {
@@ -106,15 +112,16 @@ export function ProjectDetail({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not create SOW");
+        notify.error(data.error || "Could not create SOW");
         return;
       }
       setCreateOpen(false);
       setSowName("");
+      notify.success("SOW created");
       router.push(`/projects/${project.id}/sows/${data.id}`);
       router.refresh();
     } catch {
-      setError("Unable to create SOW");
+      notify.error("Unable to create SOW");
     } finally {
       setSaving(false);
     }
@@ -130,8 +137,11 @@ export function ProjectDetail({
     }
     const res = await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
     if (res.ok) {
+      notify.success("Project deleted");
       router.push("/");
       router.refresh();
+    } else {
+      notify.error("Could not delete project");
     }
   }
 
@@ -139,38 +149,69 @@ export function ProjectDetail({
     <AppShell
       title={project.name}
       subtitle={
-        [
-          project.clientName,
-          project.description ||
-            `${project.sowCount} SOW${project.sowCount === 1 ? "" : "s"} in this project folder`,
-        ]
-          .filter(Boolean)
-          .join(" · ")
+        <>
+          {project.clientName ? (
+            <p className="font-ui text-sm font-semibold text-ink">
+              Client · {project.clientName}
+            </p>
+          ) : null}
+          <p>
+            {project.description ||
+              `${project.sowCount} SOW${project.sowCount === 1 ? "" : "s"} in this project folder`}
+          </p>
+        </>
       }
       actions={
         <>
           <button type="button" className="btn btn-secondary" onClick={() => setRenameOpen(true)}>
+            <IconPencil className="h-4 w-4" />
             Edit project
           </button>
           <button type="button" className="btn btn-primary" onClick={() => setCreateOpen(true)}>
-            + Add SOW
+            <IconPlus className="h-4 w-4" />
+            Add SOW
           </button>
         </>
       }
     >
-      <div className="mb-6 flex flex-wrap items-center gap-3 animate-fade-up">
-        <Link href="/" className="text-sm text-accent hover:underline">
-          ← All projects
+      <div className="mb-6 flex flex-nowrap items-center gap-2 sm:gap-3 overflow-x-auto animate-fade-up font-ui">
+        <Link
+          href="/"
+          className="back-link inline-flex flex-row items-center gap-1.5 shrink-0"
+        >
+          <IconArrowLeft className="h-4 w-4 shrink-0" />
+          <span>All projects</span>
         </Link>
+        <span className="text-muted/40 shrink-0" aria-hidden>
+          |
+        </span>
         <StatusBadge status={project.status} />
-        {project.tags.map((tag) => (
-          <span
-            key={tag}
-            className="rounded-md border border-line px-2 py-0.5 text-xs text-muted"
-          >
-            {tag}
-          </span>
-        ))}
+        {project.tags.length > 0 ? (
+          <>
+            <span className="text-muted/40 shrink-0" aria-hidden>
+              |
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {project.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-md border border-line px-2 py-0.5 text-xs text-muted whitespace-nowrap"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="text-muted/40 shrink-0" aria-hidden>
+              |
+            </span>
+            <span className="text-xs text-muted whitespace-nowrap shrink-0">
+              {project.sowCount} SOW{project.sowCount === 1 ? "" : "s"}
+            </span>
+          </>
+        )}
       </div>
 
       {project.sows.length === 0 ? (
@@ -198,9 +239,10 @@ export function ProjectDetail({
                   <td className="px-4 py-3">
                     <Link
                       href={`/projects/${project.id}/sows/${sow.id}`}
-                      className="font-medium text-ink hover:text-accent"
+                      className="inline-flex items-center gap-1.5 font-medium text-ink hover:text-accent"
                     >
                       {sow.name}
+                      <IconChevronRight className="h-3.5 w-3.5 text-muted" />
                     </Link>
                   </td>
                   <td className="px-4 py-3">
@@ -219,6 +261,7 @@ export function ProjectDetail({
 
       <div className="mt-10 pt-6 border-t border-line">
         <button type="button" className="btn btn-danger" onClick={deleteProject}>
+          <IconTrash className="h-4 w-4" />
           Delete project
         </button>
       </div>
@@ -233,7 +276,6 @@ export function ProjectDetail({
           setStatus(project.status);
           setClientId(project.clientId || "");
           setTagInput(project.tags.join(", "));
-          setError("");
         }}
       >
         <form onSubmit={saveProject} className="space-y-4">
@@ -272,7 +314,7 @@ export function ProjectDetail({
               value={clientId}
               onChange={(e) => setClientId(e.target.value)}
             >
-              <option value="">No client</option>
+              <option value="">Select client…</option>
               {clients.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -289,7 +331,6 @@ export function ProjectDetail({
               placeholder="e.g. enterprise, renewal"
             />
           </label>
-          {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -310,7 +351,6 @@ export function ProjectDetail({
         title="Add SOW"
         onClose={() => {
           setCreateOpen(false);
-          setError("");
         }}
       >
         <form onSubmit={createSow} className="space-y-4">
@@ -325,7 +365,6 @@ export function ProjectDetail({
               autoFocus
             />
           </label>
-          {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex justify-end gap-2">
             <button
               type="button"

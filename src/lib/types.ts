@@ -23,6 +23,49 @@ export const MILESTONE_STATUSES = ["Pending", "In Progress", "Done", "Skipped"] 
 
 export const DELIVERABLE_STATUSES = ["Pending", "In Progress", "Delivered", "Accepted"] as const;
 
+export const TECHNOLOGY_OPTIONS = [
+  ".NET",
+  "Java",
+  "Node.js",
+  "Python",
+  "React",
+  "Angular",
+  "Power BI",
+  "Other",
+] as const;
+
+export const DATABASE_OPTIONS = [
+  "SQL Server",
+  "PostgreSQL",
+  "MySQL",
+  "Oracle",
+  "MongoDB",
+  "Azure SQL",
+  "Other",
+] as const;
+
+export const CLIENT_OPTIONS = ["Joshua", "Rakhee/Brian"] as const;
+
+/** Single business requirement text. Supports legacy JSON-array storage. */
+export function parseBusinessRequirement(raw: string): string {
+  const value = (raw || "").trim();
+  if (!value || value === "[]") return "";
+  if (value.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) {
+        const first = parsed.find(
+          (item): item is string => typeof item === "string" && item.trim().length > 0
+        );
+        return first?.trim() || "";
+      }
+    } catch {
+      // treat as plain text
+    }
+  }
+  return value;
+}
+
 export function parseCustomFields(raw: string): CustomField[] {
   try {
     const parsed = JSON.parse(raw);

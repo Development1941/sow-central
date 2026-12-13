@@ -4,8 +4,16 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import {
+  IconChevronRight,
+  IconFolder,
+  IconLayers,
+  IconPlus,
+  IconSearch,
+} from "@/components/Icons";
 import { Modal } from "@/components/Modal";
 import { formatDate } from "@/lib/dates";
+import { notify } from "@/lib/toast";
 
 export type ProjectSummary = {
   id: string;
@@ -28,8 +36,6 @@ export function ProjectDashboard({ projects: initial }: { projects: ProjectSumma
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [clientId, setClientId] = useState("");
-  const [newClientName, setNewClientName] = useState("");
-  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -56,47 +62,31 @@ export function ProjectDashboard({ projects: initial }: { projects: ProjectSumma
 
   async function createProject(e: FormEvent) {
     e.preventDefault();
-    setError("");
     setSaving(true);
     try {
-      let resolvedClientId = clientId || null;
-      if (newClientName.trim()) {
-        const cRes = await fetch("/api/clients", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: newClientName.trim() }),
-        });
-        const cData = await cRes.json();
-        if (!cRes.ok) {
-          setError(cData.error || "Could not create client");
-          return;
-        }
-        resolvedClientId = cData.id;
-      }
-
       const res = await fetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
           description,
-          clientId: resolvedClientId,
+          clientId: clientId || null,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not create project");
+        notify.error(data.error || "Could not create project");
         return;
       }
       setOpen(false);
       setName("");
       setDescription("");
       setClientId("");
-      setNewClientName("");
+      notify.success("Project created");
       router.push(`/projects/${data.id}`);
       router.refresh();
     } catch {
-      setError("Unable to create project");
+      notify.error("Unable to create project");
     } finally {
       setSaving(false);
     }
@@ -108,20 +98,28 @@ export function ProjectDashboard({ projects: initial }: { projects: ProjectSumma
       subtitle="Organize SOW documents by project. Open a folder to add, rename, and update statements of work."
       actions={
         <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
-          + New project
+          <IconPlus className="h-4 w-4" />
+          New project
         </button>
       }
     >
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-8 animate-fade-up stagger-1">
         <div className="rounded-xl border border-line bg-paper-raised px-4 py-3">
-          <p className="text-xs uppercase tracking-wider text-muted">Projects</p>
+          <p className="font-ui text-xs uppercase tracking-wider text-muted inline-flex items-center gap-1.5">
+            <IconFolder className="h-3.5 w-3.5" />
+            Projects
+          </p>
           <p className="font-display text-2xl mt-1">{projects.length}</p>
         </div>
         <div className="rounded-xl border border-line bg-paper-raised px-4 py-3">
-          <p className="text-xs uppercase tracking-wider text-muted">Total SOWs</p>
+          <p className="font-ui text-xs uppercase tracking-wider text-muted inline-flex items-center gap-1.5">
+            <IconLayers className="h-3.5 w-3.5" />
+            Total SOWs
+          </p>
           <p className="font-display text-2xl mt-1">{totalSows}</p>
         </div>
-        <div className="col-span-2 sm:col-span-1 rounded-xl border border-line bg-paper-raised px-4 py-3 flex items-center">
+        <div className="col-span-2 sm:col-span-1 rounded-xl border border-line bg-paper-raised px-4 py-3 flex items-center gap-2">
+          <IconSearch className="h-4 w-4 text-muted shrink-0" />
           <input
             className="field border-0 bg-transparent px-0 shadow-none focus:shadow-none"
             placeholder="Search projects…"
@@ -157,20 +155,31 @@ export function ProjectDashboard({ projects: initial }: { projects: ProjectSumma
                     <h2 className="font-display text-xl text-ink group-hover:text-accent transition-colors truncate">
                       {project.name}
                     </h2>
-                    {project.description ? (
-                      <p className="mt-2 text-sm text-muted line-clamp-2 leading-relaxed">
-                        {project.description}
-                      </p>
-                    ) : (
-                      <p className="mt-2 text-sm text-muted/70 italic">No description</p>
-                    )}
+                    <div className="mt-3 space-y-1">
+                      {project.clientName ? (
+                        <p className="font-ui text-sm font-semibold text-ink-soft">
+                          Client · {project.clientName}
+                        </p>
+                      ) : (
+                        <p className="font-ui text-sm text-muted/70">No client</p>
+                      )}
+                      {project.description ? (
+                        <p className="text-sm text-muted line-clamp-2 leading-relaxed">
+                          {project.description}
+                        </p>
+                      ) : (
+                        <p className="text-sm text-muted/70 italic">No summary</p>
+                      )}
+                    </div>
                   </div>
-                  <span className="shrink-0 rounded-lg bg-ink text-paper px-2.5 py-1 text-sm font-medium">
-                    {project.sowCount} SOW{project.sowCount === 1 ? "" : "s"}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-ui rounded-lg bg-ink text-paper px-2.5 py-1 text-sm font-medium">
+                      {project.sowCount} SOW{project.sowCount === 1 ? "" : "s"}
+                    </span>
+                    <IconChevronRight className="h-4 w-4 text-muted group-hover:text-crimson transition-colors" />
+                  </div>
                 </div>
-                <p className="mt-4 text-xs text-muted">
-                  {project.clientName ? `${project.clientName} · ` : ""}
+                <p className="mt-4 text-xs text-muted font-ui">
                   Updated {formatDate(project.updatedAt)}
                 </p>
               </Link>
@@ -206,12 +215,9 @@ export function ProjectDashboard({ projects: initial }: { projects: ProjectSumma
             <select
               className="field"
               value={clientId}
-              onChange={(e) => {
-                setClientId(e.target.value);
-                if (e.target.value) setNewClientName("");
-              }}
+              onChange={(e) => setClientId(e.target.value)}
             >
-              <option value="">No client</option>
+              <option value="">Select client…</option>
               {clients.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -219,19 +225,6 @@ export function ProjectDashboard({ projects: initial }: { projects: ProjectSumma
               ))}
             </select>
           </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-medium">Or create new client</span>
-            <input
-              className="field"
-              value={newClientName}
-              onChange={(e) => {
-                setNewClientName(e.target.value);
-                if (e.target.value) setClientId("");
-              }}
-              placeholder="Client company name"
-            />
-          </label>
-          {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>
               Cancel

@@ -1,16 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
-import { Modal } from "@/components/Modal";
-import { formatDateTime } from "@/lib/dates";
 import {
-  CustomField,
-  DELIVERABLE_STATUSES,
-  MILESTONE_STATUSES,
-  SOW_STATUSES,
+  IconArrowLeft,
+  IconDownload,
+  IconEye,
+  IconFile,
+  IconPencil,
+  IconTrash,
+  IconUpload,
+  IconX,
+} from "@/components/Icons";
+import { Modal } from "@/components/Modal";
+import { notify } from "@/lib/toast";
+import {
+  DATABASE_OPTIONS,
+  TECHNOLOGY_OPTIONS,
+  parseBusinessRequirement,
 } from "@/lib/types";
 
 type DocumentItem = {
@@ -22,192 +31,324 @@ type DocumentItem = {
   createdAt: string;
 };
 
-type MilestoneItem = {
-  id: string;
-  title: string;
-  dueDate: string;
-  status: string;
-  notes: string;
-};
-
-type DeliverableItem = {
-  id: string;
-  title: string;
-  description: string;
-  status: string;
-  dueDate: string;
-};
-
-type ActivityItem = {
-  id: string;
-  action: string;
-  detail: string;
-  createdAt: string;
-};
-
 type SowData = {
   id: string;
   name: string;
-  description: string;
-  status: string;
-  version: string;
-  value: string;
-  currency: string;
-  startDate: string;
-  endDate: string;
-  notes: string;
-  tags: string[];
   documents: DocumentItem[];
-  customFields: CustomField[];
-  milestones: MilestoneItem[];
-  deliverables: DeliverableItem[];
-  activity: ActivityItem[];
+  businessRequirement: string;
+  technology: string;
+  databaseUsed: string;
+  summaryFlow: string;
+  features: string;
   project: { id: string; name: string; clientName: string | null };
 };
+
+type DetailsState = {
+  businessRequirement: string;
+  technology: string;
+  databaseUsed: string;
+  summaryFlow: string;
+  features: string;
+};
+
+type EditSection =
+  | "businessRequirement"
+  | "technology"
+  | "databaseUsed"
+  | "summaryFlow"
+  | "features"
+  | null;
+
+function formatBytes(bytes: number) {
+  if (!bytes || bytes < 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function fileExt(name: string) {
+  const i = name.lastIndexOf(".");
+  return i >= 0 ? name.slice(i + 1).toUpperCase() : "FILE";
+}
+
+function featurePoints(features: string) {
+  return features
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function isImageDoc(doc: Pick<DocumentItem, "mimeType" | "fileName">) {
+  if (doc.mimeType.startsWith("image/")) return true;
+  return /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(doc.fileName);
+}
+
+function isPdfDoc(doc: Pick<DocumentItem, "mimeType" | "fileName">) {
+  if (doc.mimeType === "application/pdf") return true;
+  return /\.pdf$/i.test(doc.fileName);
+}
+
+function isTextDoc(doc: Pick<DocumentItem, "mimeType" | "fileName">) {
+  if (doc.mimeType.startsWith("text/")) return true;
+  return /\.(txt|md|csv|json|log)$/i.test(doc.fileName);
+}
+
+function canInlinePreview(doc: Pick<DocumentItem, "mimeType" | "fileName">) {
+  return isImageDoc(doc) || isPdfDoc(doc) || isTextDoc(doc);
+}
+
+function fileUrl(id: string, download = false) {
+  return `/api/documents/${id}/file${download ? "?download=1" : ""}`;
+}
+
+function DetailBlock({
+  label,
+  onEdit,
+  children,
+  empty,
+}: {
+  label: string;
+  onEdit: () => void;
+  children: React.ReactNode;
+  empty?: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-line bg-paper px-4 py-3.5">
+      <div className="flex items-start justify-between gap-3 mb-2">
+        <h3 className="font-ui text-sm font-semibold text-ink">{label}</h3>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onEdit}
+          aria-label={`Edit ${label}`}
+          title={`Edit ${label}`}
+        >
+          <IconPencil className="h-4 w-4" />
+        </button>
+      </div>
+      {empty ? <p className="text-sm text-muted">Not set yet</p> : children}
+    </div>
+  );
+}
 
 export function SowEditor({ sow: initial }: { sow: SowData }) {
   const router = useRouter();
   const [sow, setSow] = useState(initial);
-  const [form, setForm] = useState({
-    name: initial.name,
-    description: initial.description,
-    status: initial.status,
-    version: initial.version,
-    value: initial.value,
-    currency: initial.currency,
-    startDate: initial.startDate,
-    endDate: initial.endDate,
-    notes: initial.notes,
+  const [details, setDetails] = useState<DetailsState>({
+    businessRequirement: initial.businessRequirement,
+    technology: initial.technology,
+    databaseUsed: initial.databaseUsed,
+    summaryFlow: initial.summaryFlow,
+    features: initial.features,
   });
-  const [tagInput, setTagInput] = useState(initial.tags.join(", "));
-  const [customFields, setCustomFields] = useState<CustomField[]>(initial.customFields);
-  const [milestones, setMilestones] = useState(initial.milestones);
-  const [deliverables, setDeliverables] = useState(initial.deliverables);
   const [documents, setDocuments] = useState(initial.documents);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
-  const [uploadLabel, setUploadLabel] = useState("");
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState(initial.name);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [editSection, setEditSection] = useState<EditSection>(null);
+  const [draft, setDraft] = useState<DetailsState>(details);
   const [saving, setSaving] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<DocumentItem | null>(null);
+  const [textPreview, setTextPreview] = useState<string | null>(null);
+  const [textPreviewLoading, setTextPreviewLoading] = useState(false);
 
-  function setField<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
-    setForm((f) => ({ ...f, [key]: value }));
+  const featureList = featurePoints(details.features);
+
+  useEffect(() => {
+    if (!previewDoc || !isTextDoc(previewDoc)) {
+      setTextPreview(null);
+      setTextPreviewLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setTextPreviewLoading(true);
+    setTextPreview(null);
+
+    fetch(fileUrl(previewDoc.id))
+      .then((res) => res.text())
+      .then((text) => {
+        if (!cancelled) setTextPreview(text);
+      })
+      .catch(() => {
+        if (!cancelled) setTextPreview("Unable to load preview.");
+      })
+      .finally(() => {
+        if (!cancelled) setTextPreviewLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [previewDoc]);
+
+  useEffect(() => {
+    if (!uploadFile) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(uploadFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [uploadFile]);
+
+  function clearSelectedFile() {
+    setUploadFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
-  async function save(e?: FormEvent, overrideName?: string) {
-    e?.preventDefault();
-    setError("");
-    setMessage("");
+  function openEdit(section: Exclude<EditSection, null>) {
+    setDraft({
+      businessRequirement: details.businessRequirement,
+      technology: details.technology,
+      databaseUsed: details.databaseUsed,
+      summaryFlow: details.summaryFlow,
+      features: details.features,
+    });
+    setEditSection(section);
+  }
+
+  function closeEdit() {
+    setEditSection(null);
+  }
+
+  async function patchDetails(partial: Partial<DetailsState>, successMessage: string) {
     setSaving(true);
-
     try {
-      const tags = tagInput
-        .split(",")
-        .map((t) => t.trim())
-        .filter(Boolean);
-
       const res = await fetch(`/api/sows/${sow.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...form,
-          name: overrideName ?? form.name,
-          tags,
-          customFields: customFields.map((f) => ({
-            label: f.label,
-            value: f.value,
-          })),
-        }),
+        body: JSON.stringify(partial),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not save SOW");
-        return;
+        notify.error(data.error || "Could not save");
+        return false;
       }
 
-      setSow((s) => ({
-        ...s,
-        ...data,
-        project: s.project,
-        documents: data.documents || s.documents,
-        customFields: data.customFields || data.fields || [],
-        milestones: data.milestones || s.milestones,
-        deliverables: data.deliverables || s.deliverables,
-        activity: s.activity,
-        tags: data.tags?.map((t: { name: string }) => t.name) || tags,
-      }));
-      setForm({
-        name: data.name,
-        description: data.description,
-        status: data.status,
-        version: data.version,
-        value: data.value,
-        currency: data.currency,
-        startDate: data.startDate,
-        endDate: data.endDate,
-        notes: data.notes,
-      });
-      setCustomFields(data.customFields || data.fields || []);
-      setTagInput((data.tags || []).map((t: { name: string }) => t.name).join(", ") || tagInput);
-      setRenameOpen(false);
-      setMessage("Saved");
+      const next: DetailsState = {
+        businessRequirement:
+          partial.businessRequirement ??
+          (typeof data.businessRequirement === "string"
+            ? data.businessRequirement
+            : typeof data.businessRequirements === "string"
+              ? parseBusinessRequirement(data.businessRequirements)
+              : details.businessRequirement),
+        technology:
+          partial.technology ??
+          (typeof data.technology === "string" ? data.technology : details.technology),
+        databaseUsed:
+          partial.databaseUsed ??
+          (typeof data.databaseUsed === "string" ? data.databaseUsed : details.databaseUsed),
+        summaryFlow:
+          partial.summaryFlow ??
+          (typeof data.summaryFlow === "string" ? data.summaryFlow : details.summaryFlow),
+        features:
+          partial.features ??
+          (typeof data.features === "string" ? data.features : details.features),
+      };
+
+      setDetails(next);
+      notify.success(successMessage);
       router.refresh();
+      return true;
     } catch {
-      setError("Unable to save changes");
+      notify.error("Unable to save");
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
+  async function saveSection(e: FormEvent) {
+    e.preventDefault();
+    if (!editSection) return;
+
+    let partial: Partial<DetailsState> = {};
+    let message = "Saved";
+
+    if (editSection === "businessRequirement") {
+      partial = { businessRequirement: draft.businessRequirement.trim() };
+      message = "Business requirement updated";
+    } else if (editSection === "technology") {
+      partial = { technology: draft.technology };
+      message = "Technology updated";
+    } else if (editSection === "databaseUsed") {
+      partial = { databaseUsed: draft.databaseUsed };
+      message = "Database updated";
+    } else if (editSection === "summaryFlow") {
+      partial = { summaryFlow: draft.summaryFlow };
+      message = "Summary / flow updated";
+    } else if (editSection === "features") {
+      partial = { features: draft.features };
+      message = "Features updated";
+    }
+
+    const ok = await patchDetails(partial, message);
+    if (ok) closeEdit();
+  }
+
   async function renameSow(e: FormEvent) {
     e.preventDefault();
-    setForm((f) => ({ ...f, name: renameValue }));
-    await save(undefined, renameValue);
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/sows/${sow.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: renameValue.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify.error(data.error || "Could not rename");
+        return;
+      }
+      setSow((s) => ({ ...s, name: data.name }));
+      setRenameOpen(false);
+      notify.success("SOW renamed");
+      router.refresh();
+    } catch {
+      notify.error("Unable to rename");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function deleteSow() {
     if (!confirm(`Delete SOW "${sow.name}"? This cannot be undone.`)) return;
     const res = await fetch(`/api/sows/${sow.id}`, { method: "DELETE" });
     if (res.ok) {
+      notify.success("SOW deleted");
       router.push(`/projects/${sow.project.id}`);
       router.refresh();
+    } else {
+      notify.error("Could not delete SOW");
     }
-  }
-
-  function addCustomField() {
-    setCustomFields((fields) => [
-      ...fields,
-      { id: `new_${Date.now()}`, label: "New field", value: "" },
-    ]);
   }
 
   async function uploadDocument(e: FormEvent) {
     e.preventDefault();
     if (!uploadFile) return;
-    setError("");
     setSaving(true);
     try {
       const body = new FormData();
       body.set("file", uploadFile);
-      if (uploadLabel.trim()) body.set("label", uploadLabel.trim());
       const res = await fetch(`/api/sows/${sow.id}/documents`, {
         method: "POST",
         body,
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Upload failed");
+        notify.error(data.error || "Upload failed");
         return;
       }
       setDocuments((docs) => [data, ...docs]);
-      setUploadFile(null);
-      setUploadLabel("");
-      setMessage("Document uploaded");
+      clearSelectedFile();
+      notify.success("Document uploaded");
       router.refresh();
     } catch {
-      setError("Unable to upload document");
+      notify.error("Unable to upload document");
     } finally {
       setSaving(false);
     }
@@ -218,474 +359,361 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
     const res = await fetch(`/api/documents/${id}`, { method: "DELETE" });
     if (res.ok) {
       setDocuments((docs) => docs.filter((d) => d.id !== id));
+      if (previewDoc?.id === id) setPreviewDoc(null);
+      notify.success("Document deleted");
       router.refresh();
+    } else {
+      notify.error("Could not delete document");
     }
   }
 
-  async function addMilestone() {
-    const res = await fetch(`/api/sows/${sow.id}/milestones`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: "New milestone" }),
-    });
-    const data = await res.json();
-    if (res.ok) setMilestones((m) => [...m, data]);
-  }
-
-  async function updateMilestone(id: string, patch: Partial<MilestoneItem>) {
-    const res = await fetch(`/api/milestones/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setMilestones((items) => items.map((m) => (m.id === id ? data : m)));
-    }
-  }
-
-  async function deleteMilestone(id: string) {
-    const res = await fetch(`/api/milestones/${id}`, { method: "DELETE" });
-    if (res.ok) setMilestones((items) => items.filter((m) => m.id !== id));
-  }
-
-  async function addDeliverable() {
-    const res = await fetch(`/api/sows/${sow.id}/deliverables`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: "New deliverable" }),
-    });
-    const data = await res.json();
-    if (res.ok) setDeliverables((d) => [...d, data]);
-  }
-
-  async function updateDeliverable(id: string, patch: Partial<DeliverableItem>) {
-    const res = await fetch(`/api/deliverables/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setDeliverables((items) => items.map((d) => (d.id === id ? data : d)));
-    }
-  }
-
-  async function deleteDeliverable(id: string) {
-    const res = await fetch(`/api/deliverables/${id}`, { method: "DELETE" });
-    if (res.ok) setDeliverables((items) => items.filter((d) => d.id !== id));
-  }
+  const editTitle =
+    editSection === "businessRequirement"
+      ? "Edit business requirement"
+      : editSection === "technology"
+        ? "Edit technology"
+        : editSection === "databaseUsed"
+          ? "Edit database used"
+          : editSection === "summaryFlow"
+            ? "Edit summary / flow"
+            : editSection === "features"
+              ? "Edit features"
+              : "";
 
   return (
     <AppShell
       title={sow.name}
-      subtitle={`In project · ${sow.project.name}${
-        sow.project.clientName ? ` · ${sow.project.clientName}` : ""
-      }`}
-      actions={
+      subtitle={
         <>
-          <button type="button" className="btn btn-secondary" onClick={() => setRenameOpen(true)}>
-            Rename SOW
-          </button>
-          <button type="submit" form="sow-form" className="btn btn-primary" disabled={saving}>
-            {saving ? "Saving…" : "Save changes"}
-          </button>
+          <p>In project · {sow.project.name}</p>
+          {sow.project.clientName ? (
+            <p className="font-ui text-sm font-semibold text-ink">
+              Client · {sow.project.clientName}
+            </p>
+          ) : null}
+          {details.summaryFlow.trim() ? (
+            <p className="text-sm text-ink-soft whitespace-pre-wrap">
+              {details.summaryFlow}
+            </p>
+          ) : null}
         </>
       }
+      actions={
+        <button type="button" className="btn btn-secondary" onClick={() => setRenameOpen(true)}>
+          <IconPencil className="h-4 w-4" />
+          Rename
+        </button>
+      }
     >
-      <div className="mb-6 flex flex-wrap items-center gap-3 animate-fade-up">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
         <Link
           href={`/projects/${sow.project.id}`}
-          className="text-sm text-accent hover:underline"
+          className="back-link inline-flex flex-row items-center gap-1.5"
         >
-          ← {sow.project.name}
+          <IconArrowLeft className="h-4 w-4 shrink-0" />
+          <span>{sow.project.name}</span>
         </Link>
-        {message && <span className="text-sm text-accent">{message}</span>}
-        {error && <span className="text-sm text-danger">{error}</span>}
       </div>
 
-      <div className="grid lg:grid-cols-[1fr_280px] gap-8">
-        <div className="space-y-8 animate-fade-up stagger-1">
-          <form id="sow-form" onSubmit={save} className="space-y-8">
-            <section className="rounded-xl border border-line bg-paper-raised p-5 sm:p-6 space-y-4">
-              <h2 className="font-display text-lg">Core details</h2>
-              <div className="grid sm:grid-cols-2 gap-4">
-                <label className="block space-y-1.5 sm:col-span-2">
-                  <span className="text-sm font-medium">Description</span>
-                  <textarea
-                    className="field min-h-[100px] resize-y"
-                    value={form.description}
-                    onChange={(e) => setField("description", e.target.value)}
-                    placeholder="What this SOW covers"
-                  />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-sm font-medium">Status</span>
-                  <select
-                    className="field"
-                    value={form.status}
-                    onChange={(e) => setField("status", e.target.value)}
-                  >
-                    {SOW_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-sm font-medium">Version</span>
-                  <input
-                    className="field"
-                    value={form.version}
-                    onChange={(e) => setField("version", e.target.value)}
-                  />
-                </label>
-                <div className="grid grid-cols-[1fr_5.5rem] gap-2">
-                  <label className="block space-y-1.5">
-                    <span className="text-sm font-medium">Value</span>
-                    <input
-                      className="field"
-                      value={form.value}
-                      onChange={(e) => setField("value", e.target.value)}
-                      placeholder="Amount"
-                    />
-                  </label>
-                  <label className="block space-y-1.5">
-                    <span className="text-sm font-medium">Currency</span>
-                    <input
-                      className="field"
-                      value={form.currency}
-                      onChange={(e) => setField("currency", e.target.value)}
-                    />
-                  </label>
-                </div>
-                <label className="block space-y-1.5">
-                  <span className="text-sm font-medium">Tags</span>
-                  <input
-                    className="field"
-                    value={tagInput}
-                    onChange={(e) => setTagInput(e.target.value)}
-                    placeholder="comma-separated"
-                  />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-sm font-medium">Start date</span>
-                  <input
-                    className="field"
-                    type="date"
-                    value={form.startDate}
-                    onChange={(e) => setField("startDate", e.target.value)}
-                  />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-sm font-medium">End date</span>
-                  <input
-                    className="field"
-                    type="date"
-                    value={form.endDate}
-                    onChange={(e) => setField("endDate", e.target.value)}
-                  />
-                </label>
-                <label className="block space-y-1.5 sm:col-span-2">
-                  <span className="text-sm font-medium">Notes</span>
-                  <textarea
-                    className="field min-h-[88px] resize-y"
-                    value={form.notes}
-                    onChange={(e) => setField("notes", e.target.value)}
-                  />
-                </label>
-              </div>
-            </section>
-
-            <section className="rounded-xl border border-line bg-paper-raised p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="font-display text-lg">Custom fields</h2>
-                <button type="button" className="btn btn-secondary" onClick={addCustomField}>
-                  + Add field
-                </button>
-              </div>
-              {customFields.length === 0 ? (
-                <p className="text-sm text-muted">
-                  Add any extra SOW-related fields — scope tags, PO numbers, owners, etc.
-                </p>
-              ) : (
-                <ul className="space-y-3">
-                  {customFields.map((field) => (
-                    <li
-                      key={field.id}
-                      className="grid sm:grid-cols-[1fr_1.4fr_auto] gap-2 items-end"
-                    >
-                      <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-muted">Label</span>
-                        <input
-                          className="field"
-                          value={field.label}
-                          onChange={(e) =>
-                            setCustomFields((fields) =>
-                              fields.map((f) =>
-                                f.id === field.id ? { ...f, label: e.target.value } : f
-                              )
-                            )
-                          }
-                        />
-                      </label>
-                      <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-muted">Value</span>
-                        <input
-                          className="field"
-                          value={field.value}
-                          onChange={(e) =>
-                            setCustomFields((fields) =>
-                              fields.map((f) =>
-                                f.id === field.id ? { ...f, value: e.target.value } : f
-                              )
-                            )
-                          }
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="btn btn-ghost text-danger mb-0.5"
-                        onClick={() =>
-                          setCustomFields((fields) => fields.filter((f) => f.id !== field.id))
-                        }
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </form>
-
-          <section className="rounded-xl border border-line bg-paper-raised p-5 sm:p-6 space-y-4">
-            <h2 className="font-display text-lg">Documents</h2>
-            {documents.length === 0 ? (
-              <p className="text-sm text-muted">No documents yet</p>
-            ) : (
-              <ul className="space-y-2">
-                {documents.map((doc) => (
-                  <li
-                    key={doc.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <a
-                        href={`/api/documents/${doc.id}/file`}
-                        className="text-accent hover:underline font-medium text-sm"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {doc.fileName}
-                      </a>
-                      {doc.label ? (
-                        <span className="ml-2 text-xs text-muted">{doc.label}</span>
-                      ) : null}
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-ghost text-danger text-sm"
-                      onClick={() => deleteDocument(doc.id)}
-                    >
-                      Delete
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <form onSubmit={uploadDocument} className="grid sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
-              <label className="block space-y-1.5">
-                <span className="text-sm font-medium">Upload file</span>
-                <input
-                  className="field"
-                  type="file"
-                  onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-                />
-              </label>
-              <label className="block space-y-1.5">
-                <span className="text-sm font-medium">Label</span>
-                <input
-                  className="field"
-                  value={uploadLabel}
-                  onChange={(e) => setUploadLabel(e.target.value)}
-                  placeholder="Optional"
-                />
-              </label>
-              <button
-                type="submit"
-                className="btn btn-secondary"
-                disabled={!uploadFile || saving}
-              >
-                Upload
-              </button>
-            </form>
-          </section>
-
-          <section className="rounded-xl border border-line bg-paper-raised p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-lg">Milestones</h2>
-              <button type="button" className="btn btn-secondary" onClick={addMilestone}>
-                + Add
-              </button>
-            </div>
-            {milestones.length === 0 ? (
-              <p className="text-sm text-muted">No milestones</p>
-            ) : (
-              <ul className="space-y-3">
-                {milestones.map((m) => (
-                  <li key={m.id} className="grid sm:grid-cols-[1fr_8rem_8rem_auto] gap-2 items-end">
-                    <input
-                      className="field"
-                      value={m.title}
-                      onChange={(e) =>
-                        setMilestones((items) =>
-                          items.map((x) => (x.id === m.id ? { ...x, title: e.target.value } : x))
-                        )
-                      }
-                      onBlur={() => updateMilestone(m.id, { title: m.title })}
-                    />
-                    <input
-                      className="field"
-                      type="date"
-                      value={m.dueDate}
-                      onChange={(e) => {
-                        const dueDate = e.target.value;
-                        setMilestones((items) =>
-                          items.map((x) => (x.id === m.id ? { ...x, dueDate } : x))
-                        );
-                        updateMilestone(m.id, { dueDate });
-                      }}
-                    />
-                    <select
-                      className="field"
-                      value={m.status}
-                      onChange={(e) => {
-                        const status = e.target.value;
-                        setMilestones((items) =>
-                          items.map((x) => (x.id === m.id ? { ...x, status } : x))
-                        );
-                        updateMilestone(m.id, { status });
-                      }}
-                    >
-                      {MILESTONE_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="btn btn-ghost text-danger"
-                      onClick={() => deleteMilestone(m.id)}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="rounded-xl border border-line bg-paper-raised p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-lg">Deliverables</h2>
-              <button type="button" className="btn btn-secondary" onClick={addDeliverable}>
-                + Add
-              </button>
-            </div>
-            {deliverables.length === 0 ? (
-              <p className="text-sm text-muted">No deliverables</p>
-            ) : (
-              <ul className="space-y-3">
-                {deliverables.map((d) => (
-                  <li key={d.id} className="grid sm:grid-cols-[1fr_8rem_8rem_auto] gap-2 items-end">
-                    <input
-                      className="field"
-                      value={d.title}
-                      onChange={(e) =>
-                        setDeliverables((items) =>
-                          items.map((x) => (x.id === d.id ? { ...x, title: e.target.value } : x))
-                        )
-                      }
-                      onBlur={() => updateDeliverable(d.id, { title: d.title })}
-                    />
-                    <input
-                      className="field"
-                      type="date"
-                      value={d.dueDate}
-                      onChange={(e) => {
-                        const dueDate = e.target.value;
-                        setDeliverables((items) =>
-                          items.map((x) => (x.id === d.id ? { ...x, dueDate } : x))
-                        );
-                        updateDeliverable(d.id, { dueDate });
-                      }}
-                    />
-                    <select
-                      className="field"
-                      value={d.status}
-                      onChange={(e) => {
-                        const status = e.target.value;
-                        setDeliverables((items) =>
-                          items.map((x) => (x.id === d.id ? { ...x, status } : x))
-                        );
-                        updateDeliverable(d.id, { status });
-                      }}
-                    >
-                      {DELIVERABLE_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="btn btn-ghost text-danger"
-                      onClick={() => deleteDeliverable(d.id)}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <div className="pt-2 border-t border-line">
-            <button type="button" className="btn btn-danger" onClick={deleteSow}>
-              Delete SOW
-            </button>
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+        <section className="rounded-2xl border border-line bg-paper-raised p-5 sm:p-6 space-y-4 order-2 lg:order-1">
+          <div>
+            <h2 className="font-display text-lg text-ink">SOW details</h2>
+            <p className="text-sm text-muted mt-1">
+              Review the details below. Use the pencil to edit any field.
+            </p>
           </div>
-        </div>
 
-        <aside className="space-y-3 animate-fade-up stagger-2">
-          <h2 className="font-display text-lg">Activity</h2>
-          {sow.activity.length === 0 ? (
-            <p className="text-sm text-muted">No activity yet</p>
+          <DetailBlock
+            label="Business requirement"
+            onEdit={() => openEdit("businessRequirement")}
+            empty={!details.businessRequirement.trim()}
+          >
+            <p className="text-sm text-ink whitespace-pre-wrap leading-relaxed">
+              {details.businessRequirement}
+            </p>
+          </DetailBlock>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <DetailBlock
+              label="Technology"
+              onEdit={() => openEdit("technology")}
+              empty={!details.technology}
+            >
+              <p className="text-sm text-ink">{details.technology}</p>
+            </DetailBlock>
+
+            <DetailBlock
+              label="Database used"
+              onEdit={() => openEdit("databaseUsed")}
+              empty={!details.databaseUsed}
+            >
+              <p className="text-sm text-ink">{details.databaseUsed}</p>
+            </DetailBlock>
+          </div>
+
+          <DetailBlock
+            label="Summary / flow"
+            onEdit={() => openEdit("summaryFlow")}
+            empty={!details.summaryFlow.trim()}
+          >
+            <p className="text-sm text-ink whitespace-pre-wrap leading-relaxed">
+              {details.summaryFlow}
+            </p>
+          </DetailBlock>
+
+          <DetailBlock
+            label="Features to cover"
+            onEdit={() => openEdit("features")}
+            empty={featureList.length === 0}
+          >
+            <ul className="space-y-1.5 list-disc list-inside">
+              {featureList.map((point, index) => (
+                <li key={`feature-${index}`} className="text-sm text-ink">
+                  {point}
+                </li>
+              ))}
+            </ul>
+          </DetailBlock>
+        </section>
+
+        <aside className="rounded-2xl border border-line bg-paper-raised p-5 space-y-4 order-1 lg:order-2 lg:sticky lg:top-24">
+          <div>
+            <h2 className="font-display text-lg text-ink">Documents</h2>
+            <p className="text-sm text-muted mt-1">
+              {documents.length === 0
+                ? "Upload the SOW document for this project."
+                : `${documents.length} file${documents.length === 1 ? "" : "s"}`}
+            </p>
+          </div>
+
+          {documents.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-line bg-surface-2/50 px-4 py-8 text-center">
+              <p className="text-sm text-muted">No documents yet</p>
+            </div>
           ) : (
             <ul className="space-y-2">
-              {sow.activity.map((a) => (
+              {documents.map((doc) => (
                 <li
-                  key={a.id}
-                  className="rounded-lg border border-line bg-paper-raised px-3 py-2 text-sm"
+                  key={doc.id}
+                  className="group rounded-xl border border-line bg-paper px-3 py-3 transition hover:border-line-strong"
                 >
-                  <p className="font-medium text-ink">{a.action.replace(/_/g, " ")}</p>
-                  <p className="text-xs text-muted mt-1">{formatDateTime(a.createdAt)}</p>
+                  <div className="flex gap-3 items-start">
+                    <span
+                      className="mt-0.5 shrink-0 rounded-md bg-crimson-soft px-1.5 py-1 text-[10px] font-semibold tracking-wide text-crimson"
+                      title={doc.mimeType}
+                    >
+                      {fileExt(doc.fileName)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDoc(doc)}
+                        className="block w-full text-left text-sm font-medium text-ink leading-snug break-words hover:text-crimson"
+                        title={`Preview ${doc.fileName}`}
+                      >
+                        {doc.label || doc.fileName}
+                      </button>
+                      {formatBytes(doc.sizeBytes) && (
+                        <p className="text-xs text-muted mt-0.5">{formatBytes(doc.sizeBytes)}</p>
+                      )}
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-ui">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDoc(doc)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                        >
+                          <IconEye className="h-3.5 w-3.5" />
+                          Preview
+                        </button>
+                        <a
+                          href={fileUrl(doc.id, true)}
+                          className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink"
+                        >
+                          <IconDownload className="h-3.5 w-3.5" />
+                          Download
+                        </a>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 text-xs text-danger hover:underline"
+                          onClick={() => deleteDocument(doc.id)}
+                        >
+                          <IconTrash className="h-3.5 w-3.5" />
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>
           )}
+
+          <form onSubmit={uploadDocument} className="space-y-3 pt-3 border-t border-line">
+            <div className="flex items-center gap-2">
+              <label className="btn btn-secondary flex-1 cursor-pointer text-center">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="sr-only"
+                  onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                />
+                <IconUpload className="h-4 w-4" />
+                {uploadFile ? "Change file" : "Choose file"}
+              </label>
+              <button
+                type="submit"
+                className="btn btn-primary shrink-0"
+                disabled={!uploadFile || saving}
+              >
+                {saving && uploadFile ? (
+                  "Uploading…"
+                ) : (
+                  <>
+                    <IconUpload className="h-4 w-4" />
+                    Upload
+                  </>
+                )}
+              </button>
+            </div>
+
+            {uploadFile && previewUrl ? (
+              <div className="rounded-xl border border-crimson/25 bg-crimson-soft/40 overflow-hidden animate-fade-in">
+                <div className="flex items-start gap-3 px-3 py-3">
+                  <span className="mt-0.5 shrink-0 rounded-md bg-paper-raised px-1.5 py-1 text-[10px] font-semibold tracking-wide text-crimson border border-line">
+                    {fileExt(uploadFile.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-ink leading-snug break-words">
+                      {uploadFile.name}
+                    </p>
+                    <p className="text-xs text-muted mt-0.5">
+                      Ready to upload · {formatBytes(uploadFile.size) || "—"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-btn shrink-0"
+                    aria-label="Clear selected file"
+                    onClick={clearSelectedFile}
+                  >
+                    <IconX className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {uploadFile.type.startsWith("image/") ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={previewUrl}
+                    alt={`Preview of ${uploadFile.name}`}
+                    className="w-full max-h-48 object-contain bg-paper border-t border-line"
+                  />
+                ) : uploadFile.type === "application/pdf" ? (
+                  <iframe
+                    src={previewUrl}
+                    title={`Preview of ${uploadFile.name}`}
+                    className="w-full h-52 border-t border-line bg-paper"
+                  />
+                ) : (
+                  <div className="border-t border-line px-3 py-4 text-center bg-paper/70">
+                    <p className="text-xs text-muted">
+                      Preview not available for this file type. You can still upload it.
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-muted">No file selected</p>
+            )}
+          </form>
         </aside>
       </div>
+
+      <div className="mt-10 pt-6 border-t border-line">
+        <button type="button" className="btn btn-danger" onClick={deleteSow}>
+          <IconTrash className="h-4 w-4" />
+          Delete SOW
+        </button>
+      </div>
+
+      <Modal
+        open={!!previewDoc}
+        title={previewDoc ? previewDoc.label || previewDoc.fileName : "Preview"}
+        onClose={() => setPreviewDoc(null)}
+        size="xl"
+      >
+        {previewDoc && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-ui text-xs text-muted">
+              <span>
+                {fileExt(previewDoc.fileName)}
+                {formatBytes(previewDoc.sizeBytes)
+                  ? ` · ${formatBytes(previewDoc.sizeBytes)}`
+                  : ""}
+              </span>
+              <div className="flex items-center gap-2">
+                <a href={fileUrl(previewDoc.id, true)} className="btn btn-secondary text-sm py-2">
+                  <IconDownload className="h-4 w-4" />
+                  Download
+                </a>
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-xl border border-line bg-surface-2/40 min-h-[320px]">
+              {isImageDoc(previewDoc) ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={fileUrl(previewDoc.id)}
+                  alt={previewDoc.fileName}
+                  className="mx-auto max-h-[70vh] w-auto max-w-full object-contain p-3"
+                />
+              ) : isPdfDoc(previewDoc) ? (
+                <iframe
+                  src={fileUrl(previewDoc.id)}
+                  title={previewDoc.fileName}
+                  className="h-[70vh] w-full bg-paper"
+                />
+              ) : isTextDoc(previewDoc) ? (
+                <div className="max-h-[70vh] overflow-auto p-4">
+                  {textPreviewLoading ? (
+                    <p className="text-sm text-muted">Loading preview…</p>
+                  ) : (
+                    <pre className="whitespace-pre-wrap break-words text-sm text-ink font-ui leading-relaxed">
+                      {textPreview}
+                    </pre>
+                  )}
+                </div>
+              ) : (
+                <div className="flex h-[320px] flex-col items-center justify-center gap-3 px-6 text-center">
+                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-crimson-soft text-crimson">
+                    <IconFile className="h-6 w-6" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-medium text-ink font-ui">
+                      Inline preview isn’t available for this file type
+                    </p>
+                    <p className="mt-1 text-xs text-muted max-w-sm">
+                      Word, Excel, and similar files can’t be shown here. Download the file to open
+                      it locally.
+                    </p>
+                  </div>
+                  <a href={fileUrl(previewDoc.id, true)} className="btn btn-primary">
+                    <IconDownload className="h-4 w-4" />
+                    Download file
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={renameOpen}
         title="Rename SOW"
         onClose={() => {
           setRenameOpen(false);
-          setRenameValue(form.name);
+          setRenameValue(sow.name);
         }}
       >
         <form onSubmit={renameSow} className="space-y-4">
@@ -709,6 +737,110 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
               {saving ? "Saving…" : "Rename"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={!!editSection}
+        title={editTitle}
+        onClose={closeEdit}
+        size={
+          editSection === "summaryFlow" ||
+          editSection === "features" ||
+          editSection === "businessRequirement"
+            ? "lg"
+            : "md"
+        }
+      >
+        <form onSubmit={saveSection} className="space-y-4">
+          {editSection === "businessRequirement" && (
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium">Business requirement</span>
+              <textarea
+                className="field min-h-36 resize-y"
+                value={draft.businessRequirement}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, businessRequirement: e.target.value }))
+                }
+                placeholder="Describe the business requirement…"
+                autoFocus
+              />
+            </label>
+          )}
+
+          {editSection === "technology" && (
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium">Technology</span>
+              <select
+                className="field"
+                value={draft.technology}
+                onChange={(e) => setDraft((d) => ({ ...d, technology: e.target.value }))}
+                autoFocus
+              >
+                <option value="">Select…</option>
+                {TECHNOLOGY_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {editSection === "databaseUsed" && (
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium">Database used</span>
+              <select
+                className="field"
+                value={draft.databaseUsed}
+                onChange={(e) => setDraft((d) => ({ ...d, databaseUsed: e.target.value }))}
+                autoFocus
+              >
+                <option value="">Select…</option>
+                {DATABASE_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {editSection === "summaryFlow" && (
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium">Summary / flow</span>
+              <textarea
+                className="field min-h-36 resize-y"
+                value={draft.summaryFlow}
+                onChange={(e) => setDraft((d) => ({ ...d, summaryFlow: e.target.value }))}
+                placeholder="Describe the overall summary and process flow…"
+                autoFocus
+              />
+            </label>
+          )}
+
+          {editSection === "features" && (
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium">Features to cover</span>
+              <p className="text-xs text-muted">One feature per line</p>
+              <textarea
+                className="field min-h-40 resize-y"
+                value={draft.features}
+                onChange={(e) => setDraft((d) => ({ ...d, features: e.target.value }))}
+                placeholder={"Login and access control\nDashboard reporting\nDocument upload"}
+                autoFocus
+              />
+            </label>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn btn-secondary" onClick={closeEdit}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? "Saving…" : "Save"}
             </button>
           </div>
         </form>

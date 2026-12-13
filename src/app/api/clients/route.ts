@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
+import { ensureFixedClients } from "@/lib/clients";
+import { CLIENT_OPTIONS } from "@/lib/types";
 
 export async function GET() {
+  await ensureFixedClients();
+
   const clients = await prisma.client.findMany({
+    where: { name: { in: [...CLIENT_OPTIONS] } },
     orderBy: { name: "asc" },
     include: {
       _count: { select: { projects: true, contacts: true } },

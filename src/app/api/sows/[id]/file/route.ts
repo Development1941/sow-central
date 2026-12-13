@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** Redirects to the newest document file for this SOW. */
+/** Opens the newest document for this SOW via the local file API (same origin). */
 export async function GET(request: NextRequest, { params }: Params) {
   const { id } = await params;
   const latest = await prisma.sowDocument.findFirst({
@@ -19,5 +19,6 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (request.nextUrl.searchParams.get("download") === "1") {
     target.searchParams.set("download", "1");
   }
+
   return NextResponse.redirect(target);
 }

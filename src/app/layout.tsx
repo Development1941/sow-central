@@ -1,17 +1,24 @@
 import type { Metadata } from "next";
-import { Outfit, Noto_Sans } from "next/font/google";
+import { Fraunces, Source_Sans_3, Manrope } from "next/font/google";
+import { AppToaster } from "@/components/AppToaster";
 import "./globals.css";
 
-const display = Outfit({
+const display = Fraunces({
   variable: "--font-display",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+});
+
+const body = Source_Sans_3({
+  variable: "--font-body",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
 });
 
-const body = Noto_Sans({
-  variable: "--font-body",
+const ui = Manrope({
+  variable: "--font-ui",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["500", "600", "700", "800"],
 });
 
 export const metadata: Metadata = {
@@ -21,8 +28,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html
+      lang="en"
+      className={`${display.variable} ${body.variable} ${ui.variable} h-full antialiased`}
+    >
+      <body className="min-h-full flex flex-col">
+        {children}
+        <AppToaster />
+      </body>
     </html>
   );
 }

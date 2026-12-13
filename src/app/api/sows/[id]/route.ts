@@ -2,8 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
 import { removeUpload } from "@/lib/uploads";
+import { parseBusinessRequirement } from "@/lib/types";
 
 type Params = { params: Promise<{ id: string }> };
+
+function shapeSow<T extends { tags: { tag: unknown }[]; fields: unknown[]; businessRequirements: string }>(
+  sow: T
+) {
+  const businessRequirement = parseBusinessRequirement(sow.businessRequirements);
+  return {
+    ...sow,
+    tags: sow.tags.map((t) => t.tag),
+    customFields: sow.fields,
+    businessRequirement,
+    businessRequirements: businessRequirement,
+  };
+}
 
 async function loadSow(id: string) {
   return prisma.sow.findUnique({
@@ -33,11 +47,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "SOW not found" }, { status: 404 });
   }
 
-  return NextResponse.json({
-    ...sow,
-    tags: sow.tags.map((t) => t.tag),
-    customFields: sow.fields,
-  });
+  return NextResponse.json(shapeSow(sow));
 }
 
 export async function PATCH(request: NextRequest, { params }: Params) {
@@ -62,6 +72,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     startDate?: string;
     endDate?: string;
     notes?: string;
+    businessRequirements?: string;
+    technology?: string;
+    databaseUsed?: string;
+    summaryFlow?: string;
+    features?: string;
   } = {};
 
   if (typeof body.name === "string") {
@@ -79,6 +94,21 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (typeof body.startDate === "string") update.startDate = body.startDate;
   if (typeof body.endDate === "string") update.endDate = body.endDate;
   if (typeof body.notes === "string") update.notes = body.notes;
+  if (typeof body.technology === "string") update.technology = body.technology;
+  if (typeof body.databaseUsed === "string") update.databaseUsed = body.databaseUsed;
+  if (typeof body.summaryFlow === "string") update.summaryFlow = body.summaryFlow;
+  if (typeof body.features === "string") update.features = body.features;
+
+  if (typeof body.businessRequirement === "string") {
+    update.businessRequirements = body.businessRequirement.trim();
+  } else if (typeof body.businessRequirements === "string") {
+    update.businessRequirements = body.businessRequirements.trim();
+  } else if (Array.isArray(body.businessRequirements)) {
+    const first = body.businessRequirements.find(
+      (item: unknown): item is string => typeof item === "string" && item.trim().length > 0
+    );
+    update.businessRequirements = first?.trim() || "";
+  }
 
   if (Object.keys(update).length > 0) {
     await prisma.sow.update({ where: { id }, data: update });
@@ -121,11 +151,10 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   await logActivity("sow", id, "updated", update);
   const sow = await loadSow(id);
-  return NextResponse.json({
-    ...sow,
-    tags: sow?.tags.map((t) => t.tag) ?? [],
-    customFields: sow?.fields ?? [],
-  });
+  if (!sow) {
+    return NextResponse.json({ error: "SOW not found" }, { status: 404 });
+  }
+  return NextResponse.json(shapeSow(sow));
 }
 
 export async function DELETE(_request: NextRequest, { params }: Params) {
