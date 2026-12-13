@@ -55,11 +55,17 @@
   box-sizing: border-box;
 }
 
+html {
+  overflow-x: clip;
+}
+
 body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-body), system-ui, sans-serif;
   min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
 }
 
 h1,
@@ -238,11 +244,13 @@ button {
   gap: 0.45rem;
   border-radius: 999px;
   padding: 0.65rem 1.2rem;
+  min-height: 2.75rem;
   font-family: var(--font-ui), var(--font-body), system-ui, sans-serif;
   font-weight: 650;
   font-size: 0.9rem;
   border: 1px solid transparent;
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.12s, box-shadow 0.2s;
 }
 
@@ -358,5 +366,66 @@ button {
 
 .Toastify__progress-bar--error {
   background: var(--danger) !important;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  animation: spin 0.7s linear infinite;
+}
+
+.nav-progress-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+.nav-progress-bar::after {
+  content: "";
+  display: block;
+  height: 100%;
+  width: 40%;
+  background: var(--grad-crimson);
+  animation: nav-progress 1.1s ease-in-out infinite;
+}
+
+@keyframes nav-progress {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+.modal-actions {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.5rem;
+}
+
+@media (min-width: 640px) {
+  .modal-actions {
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+}
+
+.modal-actions .btn {
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .modal-actions .btn {
+    width: auto;
+  }
 }
 

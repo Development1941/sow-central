@@ -15,6 +15,8 @@ import {
   IconX,
 } from "@/components/Icons";
 import { Modal } from "@/components/Modal";
+import { ButtonBusy } from "@/components/Spinner";
+import { startRouteChange } from "@/lib/navigation";
 import { notify } from "@/lib/toast";
 import {
   DATABASE_OPTIONS,
@@ -317,12 +319,15 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
 
   async function deleteSow() {
     if (!confirm(`Delete SOW "${sow.name}"? This cannot be undone.`)) return;
+    setSaving(true);
+    startRouteChange();
     const res = await fetch(`/api/sows/${sow.id}`, { method: "DELETE" });
     if (res.ok) {
       notify.success("SOW deleted");
       router.push(`/projects/${sow.project.id}`);
       router.refresh();
     } else {
+      setSaving(false);
       notify.error("Could not delete SOW");
     }
   }
@@ -415,7 +420,7 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
         </Link>
       </div>
 
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] gap-6 items-start min-w-0">
         <section className="rounded-2xl border border-line bg-paper-raised p-5 sm:p-6 space-y-4 order-2 lg:order-1">
           <div>
             <h2 className="font-display text-lg text-ink">SOW details</h2>
@@ -550,7 +555,7 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
           )}
 
           <form onSubmit={uploadDocument} className="space-y-3 pt-3 border-t border-line">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <label className="btn btn-secondary flex-1 cursor-pointer text-center">
                 <input
                   ref={fileInputRef}
@@ -563,11 +568,11 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
               </label>
               <button
                 type="submit"
-                className="btn btn-primary shrink-0"
+                className="btn btn-primary sm:shrink-0"
                 disabled={!uploadFile || saving}
               >
                 {saving && uploadFile ? (
-                  "Uploading…"
+                  <ButtonBusy label="Uploading…" />
                 ) : (
                   <>
                     <IconUpload className="h-4 w-4" />
@@ -630,9 +635,13 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
       </div>
 
       <div className="mt-10 pt-6 border-t border-line">
-        <button type="button" className="btn btn-danger" onClick={deleteSow}>
-          <IconTrash className="h-4 w-4" />
-          Delete SOW
+        <button type="button" className="btn btn-danger" onClick={deleteSow} disabled={saving}>
+          {saving ? <ButtonBusy label="Deleting…" /> : (
+            <>
+              <IconTrash className="h-4 w-4" />
+              Delete SOW
+            </>
+          )}
         </button>
       </div>
 
@@ -659,24 +668,26 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-line bg-surface-2/40 min-h-[320px]">
+            <div className="overflow-hidden rounded-xl border border-line bg-surface-2/40 min-h-[200px] sm:min-h-[320px]">
               {isImageDoc(previewDoc) ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={fileUrl(previewDoc.id)}
                   alt={previewDoc.fileName}
-                  className="mx-auto max-h-[70vh] w-auto max-w-full object-contain p-3"
+                  className="mx-auto max-h-[50vh] sm:max-h-[70vh] w-auto max-w-full object-contain p-3"
                 />
               ) : isPdfDoc(previewDoc) ? (
                 <iframe
                   src={fileUrl(previewDoc.id)}
                   title={previewDoc.fileName}
-                  className="h-[70vh] w-full bg-paper"
+                  className="h-[50vh] sm:h-[70vh] w-full bg-paper"
                 />
               ) : isTextDoc(previewDoc) ? (
                 <div className="max-h-[70vh] overflow-auto p-4">
                   {textPreviewLoading ? (
-                    <p className="text-sm text-muted">Loading preview…</p>
+                    <p className="text-sm text-muted inline-flex items-center gap-2">
+                      <ButtonBusy label="Loading preview…" />
+                    </p>
                   ) : (
                     <pre className="whitespace-pre-wrap break-words text-sm text-ink font-ui leading-relaxed">
                       {textPreview}
@@ -727,7 +738,7 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
               autoFocus
             />
           </label>
-          <div className="flex justify-end gap-2">
+          <div className="modal-actions">
             <button
               type="button"
               className="btn btn-secondary"
@@ -736,7 +747,7 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Saving…" : "Rename"}
+              {saving ? <ButtonBusy label="Saving…" /> : "Rename"}
             </button>
           </div>
         </form>
@@ -835,12 +846,12 @@ export function SowEditor({ sow: initial }: { sow: SowData }) {
             </label>
           )}
 
-          <div className="flex justify-end gap-2">
+          <div className="modal-actions">
             <button type="button" className="btn btn-secondary" onClick={closeEdit}>
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Saving…" : "Save"}
+              {saving ? <ButtonBusy label="Saving…" /> : "Save"}
             </button>
           </div>
         </form>

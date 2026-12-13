@@ -4,6 +4,8 @@ import { FormEvent, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BrandMark } from "@/components/BrandMark";
 import { IconArrowRight, IconCheck, IconFile, IconFolder } from "@/components/Icons";
+import { ButtonBusy, RouteLoading } from "@/components/Spinner";
+import { startRouteChange } from "@/lib/navigation";
 import { notify } from "@/lib/toast";
 
 function LoginForm() {
@@ -28,6 +30,7 @@ function LoginForm() {
       }
       notify.success("Signed in");
       const from = searchParams.get("from") || "/";
+      startRouteChange();
       router.push(from.startsWith("/") ? from : "/");
       router.refresh();
     } catch {
@@ -38,10 +41,10 @@ function LoginForm() {
   }
 
   return (
-    <div className="min-h-screen grid grid-cols-1 md:grid-cols-2">
-      {/* Left 50% — about */}
-      <section className="bg-paper border-b md:border-b-0 md:border-r border-line px-6 py-8 sm:px-10 sm:py-10 md:px-12 md:py-12 lg:px-16 lg:py-14">
-        <BrandMark size="sm" />
+    <div className="min-h-dvh grid grid-cols-1 md:grid-cols-2">
+      {/* About — second on phones, left column on laptop */}
+      <section className="order-2 md:order-1 bg-paper border-t md:border-t-0 md:border-r border-line px-5 py-7 sm:px-10 sm:py-10 md:px-12 md:py-12 lg:px-16 lg:py-14">
+        <BrandMark size="sm" className="hidden md:inline-flex" />
 
         <h1 className="mt-8 font-display text-[1.85rem] sm:text-[2.15rem] lg:text-[2.4rem] text-ink leading-[1.15] tracking-tight max-w-[18ch]">
           Statements of work, <span className="text-crimson">organized.</span>
@@ -89,9 +92,10 @@ function LoginForm() {
         </ul>
       </section>
 
-      {/* Right 50% — login */}
-      <section className="bg-surface-2 flex items-start md:items-center justify-center px-6 py-8 sm:px-10 sm:py-10 md:px-12 lg:px-16">
+      {/* Sign in — first on phones */}
+      <section className="order-1 md:order-2 bg-surface-2 flex items-start md:items-center justify-center px-5 py-7 sm:px-10 sm:py-10 md:px-12 lg:px-16">
         <div className="w-full max-w-[22rem]">
+          <BrandMark size="sm" className="md:hidden mb-6" />
           <div className="rounded-2xl border border-line bg-paper-raised p-6 sm:p-7 shadow-[var(--shadow-card)]">
             <p className="text-[0.68rem] uppercase tracking-[0.16em] text-crimson font-semibold">
               Team access
@@ -119,7 +123,9 @@ function LoginForm() {
               </label>
 
               <button type="submit" className="btn btn-primary w-full" disabled={loading}>
-                {loading ? "Signing in…" : (
+                {loading ? (
+                  <ButtonBusy label="Signing in…" />
+                ) : (
                   <>
                     Enter dashboard
                     <IconArrowRight className="h-4 w-4" />
@@ -138,7 +144,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center text-muted">Loading…</div>
+        <RouteLoading message="Loading sign in…" />
       }
     >
       <LoginForm />

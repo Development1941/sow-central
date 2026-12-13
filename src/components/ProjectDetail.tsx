@@ -13,6 +13,9 @@ import {
 } from "@/components/Icons";
 import { Modal } from "@/components/Modal";
 import { StatusBadge } from "@/components/StatusBadge";
+import { ButtonBusy } from "@/components/Spinner";
+import { formatDate } from "@/lib/dates";
+import { startRouteChange } from "@/lib/navigation";
 import { notify } from "@/lib/toast";
 import { PROJECT_STATUSES } from "@/lib/types";
 
@@ -118,6 +121,7 @@ export function ProjectDetail({
       setCreateOpen(false);
       setSowName("");
       notify.success("SOW created");
+      startRouteChange();
       router.push(`/projects/${project.id}/sows/${data.id}`);
       router.refresh();
     } catch {
@@ -135,12 +139,15 @@ export function ProjectDetail({
     ) {
       return;
     }
+    setSaving(true);
+    startRouteChange();
     const res = await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
     if (res.ok) {
       notify.success("Project deleted");
       router.push("/");
       router.refresh();
     } else {
+      setSaving(false);
       notify.error("Could not delete project");
     }
   }
@@ -223,46 +230,73 @@ export function ProjectDetail({
           </button>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-line bg-paper-raised animate-fade-up">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-line bg-paper/80 text-xs uppercase tracking-wider text-muted">
-              <tr>
-                <th className="px-4 py-3 font-medium">SOW name</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium hidden md:table-cell">Version</th>
-                <th className="px-4 py-3 font-medium hidden lg:table-cell">Docs</th>
-              </tr>
-            </thead>
-            <tbody>
-              {project.sows.map((sow) => (
-                <tr key={sow.id} className="border-b border-line/70 last:border-0 hover:bg-paper/60">
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/projects/${project.id}/sows/${sow.id}`}
-                      className="inline-flex items-center gap-1.5 font-medium text-ink hover:text-accent"
-                    >
-                      {sow.name}
-                      <IconChevronRight className="h-3.5 w-3.5 text-muted" />
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3">
+        <>
+          <ul className="md:hidden space-y-3 animate-fade-up">
+            {project.sows.map((sow) => (
+              <li key={sow.id}>
+                <Link
+                  href={`/projects/${project.id}/sows/${sow.id}`}
+                  className="block rounded-xl border border-line bg-paper-raised p-4 shadow-[var(--shadow-card)]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <h2 className="font-display text-lg text-ink break-words min-w-0">{sow.name}</h2>
+                    <IconChevronRight className="h-4 w-4 text-muted shrink-0 mt-1" />
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
                     <StatusBadge status={sow.status} />
-                  </td>
-                  <td className="px-4 py-3 text-muted hidden md:table-cell">{sow.version}</td>
-                  <td className="px-4 py-3 text-muted hidden lg:table-cell">
-                    {sow.documentCount || "—"}
-                  </td>
+                    <span>{sow.version}</span>
+                    <span>
+                      {sow.documentCount || 0} doc{sow.documentCount === 1 ? "" : "s"}
+                    </span>
+                    <span>Updated {formatDate(sow.updatedAt)}</span>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden md:block overflow-x-auto rounded-xl border border-line bg-paper-raised animate-fade-up">
+            <table className="w-full min-w-[520px] text-left text-sm">
+              <thead className="border-b border-line bg-paper/80 text-xs uppercase tracking-wider text-muted">
+                <tr>
+                  <th className="px-4 py-3 font-medium">SOW name</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Version</th>
+                  <th className="px-4 py-3 font-medium">Docs</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {project.sows.map((sow) => (
+                  <tr key={sow.id} className="border-b border-line/70 last:border-0 hover:bg-paper/60">
+                    <td className="px-4 py-3">
+                      <Link
+                        href={`/projects/${project.id}/sows/${sow.id}`}
+                        className="inline-flex items-center gap-1.5 font-medium text-ink hover:text-accent"
+                      >
+                        {sow.name}
+                        <IconChevronRight className="h-3.5 w-3.5 text-muted" />
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={sow.status} />
+                    </td>
+                    <td className="px-4 py-3 text-muted">{sow.version}</td>
+                    <td className="px-4 py-3 text-muted">{sow.documentCount || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       <div className="mt-10 pt-6 border-t border-line">
-        <button type="button" className="btn btn-danger" onClick={deleteProject}>
-          <IconTrash className="h-4 w-4" />
-          Delete project
+        <button type="button" className="btn btn-danger" onClick={deleteProject} disabled={saving}>
+          {saving ? <ButtonBusy label="Deleting…" /> : (
+            <>
+              <IconTrash className="h-4 w-4" />
+              Delete project
+            </>
+          )}
         </button>
       </div>
 
@@ -331,7 +365,7 @@ export function ProjectDetail({
               placeholder="e.g. enterprise, renewal"
             />
           </label>
-          <div className="flex justify-end gap-2">
+          <div className="modal-actions">
             <button
               type="button"
               className="btn btn-secondary"
@@ -340,7 +374,7 @@ export function ProjectDetail({
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Saving…" : "Save"}
+              {saving ? <ButtonBusy label="Saving…" /> : "Save"}
             </button>
           </div>
         </form>
@@ -365,7 +399,7 @@ export function ProjectDetail({
               autoFocus
             />
           </label>
-          <div className="flex justify-end gap-2">
+          <div className="modal-actions">
             <button
               type="button"
               className="btn btn-secondary"
@@ -374,7 +408,7 @@ export function ProjectDetail({
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Creating…" : "Create SOW"}
+              {saving ? <ButtonBusy label="Creating…" /> : "Create SOW"}
             </button>
           </div>
         </form>

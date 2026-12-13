@@ -31,7 +31,7 @@ export default function RootError({
         {error.digest ? (
           <p className="mt-4 text-xs text-muted font-mono">ERROR {error.digest}</p>
         ) : null}
-        <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+        <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center [&>.btn]:w-full sm:[&>.btn]:w-auto">
           <button type="button" className="btn btn-primary" onClick={() => reset()}>
             Reload
           </button>

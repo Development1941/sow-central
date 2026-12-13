@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fraunces, Source_Sans_3, Manrope } from "next/font/google";
 import { AppToaster } from "@/components/AppToaster";
+import { NavigationProgress } from "@/components/NavigationProgress";
 import "./globals.css";
 
 const display = Fraunces({
@@ -26,6 +27,12 @@ export const metadata: Metadata = {
   description: "Statements of work — organized, secured, and ready for every project.",
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -33,6 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${display.variable} ${body.variable} ${ui.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        <NavigationProgress />
         {children}
         <AppToaster />
       </body>

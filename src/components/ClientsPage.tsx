@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { IconPlus, IconTrash, IconUsers } from "@/components/Icons";
 import { Modal } from "@/components/Modal";
+import { ButtonBusy } from "@/components/Spinner";
 import { formatDate } from "@/lib/dates";
 import { notify } from "@/lib/toast";
 
@@ -162,8 +163,8 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
               className="rounded-xl border border-line bg-paper-raised p-5 space-y-3"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-xl">{client.name}</h2>
+                <div className="min-w-0">
+                  <h2 className="font-display text-xl break-words">{client.name}</h2>
                   {client.website ? (
                     <a
                       href={client.website.startsWith("http") ? client.website : `https://${client.website}`}
@@ -183,10 +184,10 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
                     {formatDate(client.updatedAt)}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                   <button
                     type="button"
-                    className="btn btn-secondary"
+                    className="btn btn-secondary w-full sm:w-auto"
                     onClick={() => setContactOpen(client.id)}
                   >
                     <IconUsers className="h-4 w-4" />
@@ -194,7 +195,7 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost text-danger"
+                    className="btn btn-ghost text-danger w-full sm:w-auto"
                     onClick={() => deleteClient(client.id, client.name)}
                   >
                     <IconTrash className="h-4 w-4" />
@@ -248,12 +249,12 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
               onChange={(e) => setNotes(e.target.value)}
             />
           </label>
-          <div className="flex justify-end gap-2">
+          <div className="modal-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Creating…" : "Create"}
+              {saving ? <ButtonBusy label="Creating…" /> : "Create"}
             </button>
           </div>
         </form>
@@ -302,7 +303,7 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
               onChange={(e) => setContactPhone(e.target.value)}
             />
           </label>
-          <div className="flex justify-end gap-2">
+          <div className="modal-actions">
             <button
               type="button"
               className="btn btn-secondary"
@@ -311,7 +312,7 @@ export function ClientsPage({ clients: initial }: { clients: ClientSummary[] }) 
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Saving…" : "Add contact"}
+              {saving ? <ButtonBusy label="Saving…" /> : "Add contact"}
             </button>
           </div>
         </form>

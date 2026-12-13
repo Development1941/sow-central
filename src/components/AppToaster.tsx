@@ -6,7 +6,7 @@ import "react-toastify/dist/ReactToastify.css";
 export function AppToaster() {
   return (
     <ToastContainer
-      position="top-right"
+      position="top-center"
       autoClose={2800}
       hideProgressBar={false}
       newestOnTop

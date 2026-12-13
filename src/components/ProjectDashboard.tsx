@@ -12,7 +12,9 @@ import {
   IconSearch,
 } from "@/components/Icons";
 import { Modal } from "@/components/Modal";
+import { ButtonBusy } from "@/components/Spinner";
 import { formatDate } from "@/lib/dates";
+import { startRouteChange } from "@/lib/navigation";
 import { notify } from "@/lib/toast";
 
 export type ProjectSummary = {
@@ -89,6 +91,7 @@ export function ProjectDashboard({
       setDescription("");
       setClientId("");
       notify.success("Project created");
+      startRouteChange();
       router.push(`/projects/${data.id}`);
       router.refresh();
     } catch {
@@ -166,8 +169,8 @@ export function ProjectDashboard({
                 className="group block h-full rounded-[20px] border border-line bg-paper-raised p-5 transition hover:border-crimson/30 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="font-display text-xl text-ink group-hover:text-accent transition-colors truncate">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-display text-lg sm:text-xl text-ink group-hover:text-accent transition-colors break-words">
                       {project.name}
                     </h2>
                     <div className="mt-3 space-y-1">
@@ -188,12 +191,15 @@ export function ProjectDashboard({
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-ui rounded-lg bg-ink text-paper px-2.5 py-1 text-sm font-medium">
+                    <span className="hidden sm:inline-flex font-ui rounded-lg bg-ink text-paper px-2.5 py-1 text-sm font-medium">
                       {project.sowCount} SOW{project.sowCount === 1 ? "" : "s"}
                     </span>
                     <IconChevronRight className="h-4 w-4 text-muted group-hover:text-crimson transition-colors" />
                   </div>
                 </div>
+                <p className="sm:hidden mt-3 font-ui text-xs text-muted">
+                  {project.sowCount} SOW{project.sowCount === 1 ? "" : "s"}
+                </p>
                 <p className="mt-4 text-xs text-muted font-ui">
                   Updated {formatDate(project.updatedAt)}
                 </p>
@@ -240,12 +246,12 @@ export function ProjectDashboard({
               ))}
             </select>
           </label>
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="modal-actions pt-1">
             <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Creating…" : "Create project"}
+              {saving ? <ButtonBusy label="Creating…" /> : "Create project"}
             </button>
           </div>
         </form>
