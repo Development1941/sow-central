@@ -22,19 +22,24 @@ export async function PUT(request: NextRequest, { params }: Params) {
   }
 
   const body = await request.json().catch(() => null);
-  const items = Array.isArray(body?.fields) ? body.fields : Array.isArray(body) ? body : null;
-  if (!items) {
+  const rawItems: unknown[] | null = Array.isArray(body?.fields)
+    ? body.fields
+    : Array.isArray(body)
+      ? body
+      : null;
+  if (!rawItems) {
     return NextResponse.json({ error: "fields array is required" }, { status: 400 });
   }
 
-  const cleaned = items
+  type FieldInput = { label: string; value?: string; id?: string };
+  const cleaned = rawItems
     .filter(
-      (f: unknown): f is { label: string; value?: string; id?: string } =>
+      (f: unknown): f is FieldInput =>
         typeof f === "object" &&
         f !== null &&
         typeof (f as { label?: unknown }).label === "string"
     )
-    .map((f, i) => ({
+    .map((f: FieldInput, i: number) => ({
       label: f.label.trim() || "Field",
       value: typeof f.value === "string" ? f.value : "",
       sortOrder: i,
@@ -43,7 +48,10 @@ export async function PUT(request: NextRequest, { params }: Params) {
   await prisma.$transaction([
     prisma.sowCustomField.deleteMany({ where: { sowId } }),
     prisma.sowCustomField.createMany({
-      data: cleaned.map((f) => ({ sowId, ...f })),
+      data: cleaned.map((f: { label: string; value: string; sortOrder: number }) => ({
+        sowId,
+        ...f,
+      })),
     }),
   ]);
 
